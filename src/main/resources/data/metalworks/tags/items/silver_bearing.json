@@ -1,0 +1,20 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:iron_ore",
+    "minecraft:deepslate_iron_ore",
+    "minecraft:raw_iron",
+    "minecraft:copper_ore",
+    "minecraft:deepslate_copper_ore",
+    "minecraft:raw_copper",
+    "minecraft:gold_ore",
+    "minecraft:deepslate_gold_ore",
+    "minecraft:raw_gold",
+    "metalworks:nickel_ore",
+    "metalworks:deepslate_nickel_ore",
+    "metalworks:raw_nickel",
+    "metalworks:manganese_ore",
+    "metalworks:deepslate_manganese_ore",
+    "metalworks:raw_manganese"
+  ]
+}

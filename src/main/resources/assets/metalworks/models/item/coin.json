@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "metalworks:item/coin"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "metalworks:size": 0.25
+      },
+      "model": "metalworks:item/coin_dime"
+    },
+    {
+      "predicate": {
+        "metalworks:size": 0.5
+      },
+      "model": "metalworks:item/coin_quarter"
+    },
+    {
+      "predicate": {
+        "metalworks:size": 0.75
+      },
+      "model": "metalworks:item/coin_half"
+    },
+    {
+      "predicate": {
+        "metalworks:size": 1.0
+      },
+      "model": "metalworks:item/coin_full"
+    }
+  ]
+}

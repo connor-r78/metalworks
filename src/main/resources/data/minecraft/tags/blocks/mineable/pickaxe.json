@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "metalworks:nickel_ore",
+    "metalworks:deepslate_nickel_ore",
+    "metalworks:manganese_ore",
+    "metalworks:deepslate_manganese_ore",
+    "metalworks:coin_press"
+  ]
+}

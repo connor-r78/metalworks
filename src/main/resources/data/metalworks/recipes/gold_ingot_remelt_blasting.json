@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "cookingtime": 100,
+  "experience": 0.0,
+  "ingredient": { "item": "minecraft:gold_ingot" },
+  "result": "minecraft:gold_ingot"
+}

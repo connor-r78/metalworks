@@ -1,0 +1,18 @@
+{
+  "itemGroup.metalworks": "Metalworks",
+  "block.metalworks.nickel_ore": "Nickel Ore",
+  "block.metalworks.deepslate_nickel_ore": "Deepslate Nickel Ore",
+  "block.metalworks.manganese_ore": "Manganese Ore",
+  "block.metalworks.deepslate_manganese_ore": "Deepslate Manganese Ore",
+  "block.metalworks.coin_press": "Coin Press",
+  "item.metalworks.raw_nickel": "Raw Nickel",
+  "item.metalworks.raw_manganese": "Raw Manganese",
+  "item.metalworks.nickel_ingot": "Nickel Ingot",
+  "item.metalworks.manganese_ingot": "Manganese Ingot",
+  "item.metalworks.silver_ingot": "Silver Ingot",
+  "item.metalworks.alloy_ingot": "Alloy Ingot",
+  "item.metalworks.coin": "Coin",
+  "item.metalworks.minting_die": "Blank Die",
+  "item.metalworks.coin_die": "Coin Die",
+  "entity.minecraft.villager.metalworks.money_changer": "Money Changer"
+}

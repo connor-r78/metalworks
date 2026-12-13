@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "metalworks:block/coin_press_bottom",
+    "top": "metalworks:block/coin_press_top",
+    "side": "metalworks:block/coin_press_side"
+  }
+}

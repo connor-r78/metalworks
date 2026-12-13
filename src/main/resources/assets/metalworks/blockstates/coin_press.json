@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "metalworks:block/coin_press" }
+  }
+}
