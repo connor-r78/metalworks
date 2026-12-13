@@ -5,11 +5,6 @@
     "minecraft:diamond",
     "metalworks:minting_die"
   ],
-  "pattern": [
-    " D ",
-    " M ",
-    "   "
-  ],
   "result": { 
     "count": 1,
     "id": "metalworks:standard_die" 
