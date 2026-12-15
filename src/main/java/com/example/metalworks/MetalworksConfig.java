@@ -24,9 +24,9 @@ public final class MetalworksConfig {
 
     /**
      * A coin's primary metal must make up at least this share of it to count as money. Below it the coin is
-     * "debased" and worthless as currency (it can still be melted). 0.80 caps how far a mint can water down coins.
+     * "debased" and worthless as currency (it can still be melted). 0.70 caps how far a mint can water down coins.
      */
-    public static final double MIN_PRIMARY_SHARE = 0.80;
+    public static final double MIN_PRIMARY_SHARE = 0.70;
 
     // ---- economy ----
 
@@ -41,6 +41,19 @@ public final class MetalworksConfig {
      * an eagle, 1 eagle for 10 dollars). 0 = exact change; the 5% above still applies when converting between currencies or to emeralds.
      */
     public static final double CHANGER_SAME_CURRENCY_FEE = 0.0;
+
+    /**
+     * Built-in currencies only: the Money Changer swaps named denominations of DIFFERENT metals at exact face value
+     * (1 silver dollar = 1 gold dollar, 10 cents = 1 dime, 5 cents = 1 nickel, 21 sixpence = 1 half guinea ...).
+     * Set false to keep change within one metal.
+     */
+    public static final boolean CHANGER_CROSS_METAL = true;
+
+    /**
+     * A cross-metal swap is only offered if both sides fit in this many coins (at most 64, one slot).
+     * Lower it (say 25) to hide silly offers such as 1 sixpence -> 48 half farthings.
+     */
+    public static final int CHANGER_CROSS_METAL_MAX_COUNT = 64;
 
     /**
      * Villagers and changers never value a coin above (its ideal Standard worth) x this.

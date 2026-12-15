@@ -95,7 +95,7 @@ public final class Currency {
         set(c, Metal.NICKEL, 1, 3, 6, 12);
         set(c, Metal.MANGANESE, 3, 6, 12, 24);
         set(c, Metal.SILVER, 3, 6, 12, 30);
-        set(c, Metal.GOLD, 126, 252, 504, 1008);
+        set(c, Metal.GOLD, 126, 252, 504, 1260);
         name(c, Metal.COPPER, CoinSize.DIME, "Half Farthing");
         name(c, Metal.COPPER, CoinSize.QUARTER, "Farthing");
         name(c, Metal.COPPER, CoinSize.HALF, "Halfpenny");
