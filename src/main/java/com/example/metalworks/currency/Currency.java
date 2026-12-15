@@ -95,7 +95,7 @@ public final class Currency {
         set(c, Metal.NICKEL, 1, 3, 6, 12);
         set(c, Metal.MANGANESE, 3, 6, 12, 24);
         set(c, Metal.SILVER, 3, 6, 12, 30);
-        set(c, Metal.GOLD, 24, 60, 120, 240);
+        set(c, Metal.GOLD, 126, 252, 504, 1008);
         name(c, Metal.COPPER, CoinSize.DIME, "Half Farthing");
         name(c, Metal.COPPER, CoinSize.QUARTER, "Farthing");
         name(c, Metal.COPPER, CoinSize.HALF, "Halfpenny");
@@ -103,11 +103,11 @@ public final class Currency {
         name(c, Metal.SILVER, CoinSize.DIME, "Threepence");
         name(c, Metal.SILVER, CoinSize.QUARTER, "Sixpence");
         name(c, Metal.SILVER, CoinSize.HALF, "Shilling");
-        name(c, Metal.SILVER, CoinSize.FULL, "Crown");
-        name(c, Metal.GOLD, CoinSize.DIME, "Gold Florin");
-        name(c, Metal.GOLD, CoinSize.QUARTER, "Quarter Sovereign");
-        name(c, Metal.GOLD, CoinSize.HALF, "Half Sovereign");
-        name(c, Metal.GOLD, CoinSize.FULL, "Sovereign");
+        name(c, Metal.SILVER, CoinSize.FULL, "Half Crown");
+        name(c, Metal.GOLD, CoinSize.DIME, "Half Guinea");
+        name(c, Metal.GOLD, CoinSize.QUARTER, "Guinea");
+        name(c, Metal.GOLD, CoinSize.HALF, "Two Guinea");
+        name(c, Metal.GOLD, CoinSize.FULL, "Five Guinea");
         return c;
     }
 
@@ -158,7 +158,7 @@ public final class Currency {
         return isStandard() ? 1.0 : backing() * drift;
     }
 
-    /** What villagers and the changer honour for one coin of this denomination, in US cents. */
+    /** What villagers and the changer honor for one coin of this denomination, in US cents. */
     public double worth(int metal, CoinSize size) {
         double f = values[metal][size.ordinal()];
         if (f <= 0) return 0;
