@@ -25,6 +25,9 @@ public final class ModItems {
             () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> SILVER_INGOT = ITEMS.register("silver_ingot",
             () -> new Item(new Item.Properties()));
+    /** Smelting ore drops these, not whole ingots: 9 nuggets make an ingot. */
+    public static final RegistryObject<Item> SILVER_NUGGET = ITEMS.register("silver_nugget",
+            () -> new Item(new Item.Properties()));
 
     /** Any mixed-metal ingot; composition stored in NBT. */
     public static final RegistryObject<Item> ALLOY_INGOT = ITEMS.register("alloy_ingot",

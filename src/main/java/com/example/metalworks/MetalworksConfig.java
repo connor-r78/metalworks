@@ -6,42 +6,75 @@ public final class MetalworksConfig {
 
     // ---- metals & smelting ----
 
-    /** Chance (0..1) that smelting a silver-bearing ore also produces a (pure) silver ingot. */
-    public static final float SILVER_BYPRODUCT_CHANCE = 0.12f;
+    /** Chance (0..1) that smelting a silver-bearing ore also drops silver nuggets. */
+    public static final float SILVER_BYPRODUCT_CHANCE = 0.30f;
+    public static final int SILVER_NUGGETS_MIN = 1, SILVER_NUGGETS_MAX = 3;
 
-    /** Base value of each metal in the built-in Standard currency (one FULL coin of that pure metal). */
-    public static final int IRON_VALUE = 2, COPPER_VALUE = 1, GOLD_VALUE = 64,
-            NICKEL_VALUE = 4, MANGANESE_VALUE = 6, SILVER_VALUE = 16;
+    /**
+     * Value of a FULL coin of each pure metal in the Standard (US) currency, in cents.
+     * This is also the "ideal" worth every other currency is capped by. One ingot = 4 full coins.
+     */
+    public static final double IRON_VALUE = 2, COPPER_VALUE = 1, GOLD_VALUE = 1000,
+            NICKEL_VALUE = 5, MANGANESE_VALUE = 25, SILVER_VALUE = 100;
 
-    // ---- dies ----
+    // ---- coins ----
 
     /** Durability of an engraved coin die. Each press uses CoinSize.dieWear points. */
     public static final int DIE_DURABILITY = 512;
 
+    /**
+     * A coin's primary metal must make up at least this share of it to count as money. Below it the coin is
+     * "debased" and worthless as currency (it can still be melted). 0.80 caps how far a mint can water down coins.
+     */
+    public static final double MIN_PRIMARY_SHARE = 0.80;
+
     // ---- economy ----
 
-    /** What one emerald is worth, in "units" (1 unit = one FULL pure copper coin in the Standard currency). */
-    public static final int EMERALD_UNITS = 128;
+    /** One emerald, in cents. Only the Money Changer deals in emeralds. (1 emerald = 1 silver ingot.) */
+    public static final int EMERALD_UNITS = 400;
+
+    /** The Money Changer's cut on every currency transaction (0.05 = 5%). */
+    public static final double CHANGER_FEE = 0.05;
 
     /**
-     * Villagers and the money changer never value a coin above (its metal content at Standard values) x this.
-     * 1.0 = a currency can be worth LESS than its metal, never more. Without a cap, an owner could set copper
-     * to 100 and turn one copper ingot into several emeralds.
+     * The Money Changer's cut when it swaps coins of ONE currency up or down (10 dollars for
+     * an eagle, 1 eagle for 10 dollars). 0 = exact change; the 5% above still applies when converting between currencies or to emeralds.
+     */
+    public static final double CHANGER_SAME_CURRENCY_FEE = 0.0;
+
+    /**
+     * Villagers and changers never value a coin above (its ideal Standard worth) x this.
+     * 1.0 = a currency can be worth LESS than its metal, never more, so nobody can print value.
      */
     public static final double MAX_PREMIUM = 1.0;
 
-    /** Spread the money changer keeps when buying or selling coins for emeralds (0.06 = 6%). */
-    public static final double CHANGER_FEE = 0.06;
+    /** Currencies float against each other: each day a currency's rate wobbles by up to this much, within +-DRIFT_MAX. */
+    public static final double DRIFT_STEP = 0.015, DRIFT_MAX = 0.20;
 
-    /** Whether the money changer will also make change (resize) for custom-currency coins. */
-    public static final boolean CHANGER_RESIZES_CUSTOM_COINS = true;
-
-    /** Sales tax a new currency starts with, and the most an owner may set (percent, charged on top of the price). */
+    /** Sales tax a new currency starts with, and the most an owner may set (percent, added on top of prices). */
     public static final int DEFAULT_TAX_PERCENT = 5, MAX_TAX_PERCENT = 25;
 
-    /** How many currencies one player may found. */
     public static final int MAX_CURRENCIES_PER_PLAYER = 3;
+    public static final double MAX_COIN_VALUE = 10_000_000;
 
-    /** Highest value a player may give a single metal in their currency. */
-    public static final int MAX_METAL_VALUE = 100_000;
+    /** How many offers the Money Changer lists at once. */
+    public static final int CHANGER_MAX_OFFERS = 14;
+
+    /** How many same-currency change offers (up and down) the Money Changer adds on top of those. */
+    public static final int CHANGER_MAX_EXCHANGE_OFFERS = 16;
+
+    // ---- which currency a villager uses ----
+
+    /**
+     * Villager biome types whose villagers use the British system by default; every other type (and any modded type)
+     * uses the US system. Valid names: plains, desert, savanna, snow, taiga, jungle, swamp.
+     */
+    public static final java.util.Set<String> BRITISH_VILLAGER_TYPES = java.util.Set.of("plains", "taiga", "snow", "swamp");
+
+    // ---- villager gossip ----
+
+    /** Every this many ticks, some villagers hand coins to a neighbour (within GOSSIP_RADIUS blocks). */
+    public static final int GOSSIP_INTERVAL_TICKS = 200;
+    public static final double GOSSIP_RADIUS = 6.0, GOSSIP_CHANCE = 0.35;
+    public static final int GOSSIP_VILLAGERS_PER_RUN = 24;
 }

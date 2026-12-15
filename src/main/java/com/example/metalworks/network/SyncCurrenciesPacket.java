@@ -1,6 +1,5 @@
 package com.example.metalworks.network;
 
-import com.example.metalworks.Metal;
 import com.example.metalworks.currency.Currency;
 import com.example.metalworks.currency.CurrencyCache;
 import net.minecraft.network.FriendlyByteBuf;
@@ -9,10 +8,9 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.UUID;
 import java.util.function.Supplier;
 
-/** Server -> client: the whole currency table (it is tiny), so tooltips can show names and values. */
+/** Server -> client: the whole currency table (it is small), so tooltips can show names and values. */
 public class SyncCurrenciesPacket {
     private final List<Currency> currencies;
 
@@ -26,9 +24,14 @@ public class SyncCurrenciesPacket {
             buf.writeUUID(c.id);
             buf.writeUtf(c.name, 32);
             buf.writeUtf(c.ownerName == null ? "" : c.ownerName, 64);
-            buf.writeVarInt(c.values.length);
-            for (int v : c.values) buf.writeVarInt(v);
             buf.writeVarInt(c.taxPercent);
+            buf.writeDouble(c.drift);
+            for (int m = 0; m < Currency.metals(); m++) {
+                for (int s = 0; s < Currency.sizes(); s++) {
+                    buf.writeDouble(c.values[m][s]);
+                    buf.writeUtf(c.names[m][s] == null ? "" : c.names[m][s], 32);
+                }
+            }
         }
     }
 
@@ -36,13 +39,16 @@ public class SyncCurrenciesPacket {
         int n = buf.readVarInt();
         List<Currency> list = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
-            UUID id = buf.readUUID();
-            String name = buf.readUtf(32);
-            String owner = buf.readUtf(64);
-            int[] values = new int[buf.readVarInt()];
-            for (int j = 0; j < values.length; j++) values[j] = buf.readVarInt();
-            int tax = buf.readVarInt();
-            list.add(new Currency(id, name, null, owner, values, tax));
+            Currency c = new Currency(buf.readUUID(), buf.readUtf(32), null, buf.readUtf(64), buf.readVarInt());
+            c.drift = buf.readDouble();
+            for (int m = 0; m < Currency.metals(); m++) {
+                for (int s = 0; s < Currency.sizes(); s++) {
+                    c.values[m][s] = buf.readDouble();
+                    String name = buf.readUtf(32);
+                    c.names[m][s] = name.isEmpty() ? null : name;
+                }
+            }
+            list.add(c);
         }
         return new SyncCurrenciesPacket(list);
     }

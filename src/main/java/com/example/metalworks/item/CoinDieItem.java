@@ -30,9 +30,14 @@ public class CoinDieItem extends Item {
     }
 
     public static ItemStack create(@Nullable Currency currency, CoinSize size) {
+        return createFor(currency == null ? Currency.STANDARD_ID : currency.id, size);
+    }
+
+    /** A die for the currency with this id. The US system's id is left off the NBT (it is the default). */
+    public static ItemStack createFor(UUID currencyId, CoinSize size) {
         ItemStack stack = new ItemStack(ModItems.COIN_DIE.get());
         CompoundTag tag = stack.getOrCreateTag();
-        if (currency != null && !currency.isStandard()) tag.putUUID(Coins.TAG_CURRENCY, currency.id);
+        if (!Currency.STANDARD_ID.equals(currencyId)) tag.putUUID(Coins.TAG_CURRENCY, currencyId);
         tag.putInt(Coins.TAG_SIZE, size.ordinal());
         return stack;
     }
@@ -43,8 +48,7 @@ public class CoinDieItem extends Item {
         return CoinSize.FULL;
     }
 
-    /** null = the Standard currency. */
-    @Nullable
+    /** The Standard currency's fixed id when the die has no currency tag. */
     public static UUID currencyId(ItemStack stack) {
         return Coins.currencyId(stack);
     }
@@ -57,13 +61,15 @@ public class CoinDieItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         UUID id = currencyId(stack);
-        if (id == null) {
-            tooltip.add(Component.literal("Standard currency").withStyle(ChatFormatting.GRAY));
+        if (Currency.STANDARD_ID.equals(id)) {
+            tooltip.add(Component.literal("US currency").withStyle(ChatFormatting.GRAY));
         } else {
             Currency cur = CurrencyCache.get(id);
             if (cur != null) {
                 tooltip.add(Component.literal(cur.name).withStyle(ChatFormatting.GOLD));
-                tooltip.add(Component.literal("Issued by " + cur.ownerName).withStyle(ChatFormatting.GRAY));
+                if (cur.ownerName != null && !cur.ownerName.isEmpty()) {
+                    tooltip.add(Component.literal("Issued by " + cur.ownerName).withStyle(ChatFormatting.GRAY));
+                }
             } else {
                 tooltip.add(Component.literal("Unknown currency").withStyle(ChatFormatting.RED));
             }

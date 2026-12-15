@@ -19,10 +19,10 @@ public enum Metal {
     public final String displayName;
     /** RGB used to tint alloy ingots/coins and colour the lore. */
     public final int color;
-    public final int value;
+    public final double value;
     private final Supplier<Item> ingot;
 
-    Metal(String displayName, int color, int value, Supplier<Item> ingot) {
+    Metal(String displayName, int color, double value, Supplier<Item> ingot) {
         this.displayName = displayName;
         this.color = color;
         this.value = value;

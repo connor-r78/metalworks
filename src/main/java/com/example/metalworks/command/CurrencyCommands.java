@@ -10,6 +10,7 @@ import com.example.metalworks.currency.CurrencyData;
 import com.example.metalworks.item.CoinDieItem;
 import com.example.metalworks.network.ModNetwork;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -24,15 +25,15 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * /currency create <name>
- * /currency list
- * /currency info <name>
- * /currency value <name> <metal> <amount>   (owner) relative value of a metal inside the currency
- * /currency tax <name> <percent>            (owner) sales tax added to villager purchases, paid to you
- * /currency die <name> <size>               (owner) turn a Blank Die in your main hand into a die for this currency
- * /currency collect                         (owner) take tax that piled up while you were offline
+ * /currency list | info <name>
+ * /currency value <name> <metal> <size> <amount>   (owner) face value of one coin, in your own units
+ * /currency denom <name> <metal> <size> <label>    (owner) name a coin ("farthing"); use _ for spaces, - to clear
+ * /currency tax <name> <percent>                   (owner) sales tax added to purchases; villagers owe it to you, sneak + right-click one to collect
+ * /currency die <name> <size>                      (owner) turn a Blank Die in your main hand into a die for this currency
  */
 public final class CurrencyCommands {
     private CurrencyCommands() {}
@@ -48,7 +49,7 @@ public final class CurrencyCommands {
     };
 
     private static final SuggestionProvider<CommandSourceStack> METALS = (ctx, b) ->
-            SharedSuggestionProvider.suggest(Arrays.stream(Metal.values()).map(m -> m.name().toLowerCase()), b);
+            SharedSuggestionProvider.suggest(Arrays.stream(Metal.values()).map(m -> m.name().toLowerCase(Locale.ROOT)), b);
 
     private static final SuggestionProvider<CommandSourceStack> SIZES = (ctx, b) ->
             SharedSuggestionProvider.suggest(Arrays.stream(CoinSize.values()).map(CoinSize::id), b);
@@ -66,11 +67,23 @@ public final class CurrencyCommands {
                 .then(Commands.literal("value")
                         .then(Commands.argument("name", StringArgumentType.word()).suggests(MY_NAMES)
                                 .then(Commands.argument("metal", StringArgumentType.word()).suggests(METALS)
-                                        .then(Commands.argument("amount", IntegerArgumentType.integer(1, MetalworksConfig.MAX_METAL_VALUE))
-                                                .executes(c -> value(c.getSource(),
-                                                        StringArgumentType.getString(c, "name"),
-                                                        StringArgumentType.getString(c, "metal"),
-                                                        IntegerArgumentType.getInteger(c, "amount")))))))
+                                        .then(Commands.argument("size", StringArgumentType.word()).suggests(SIZES)
+                                                .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.0001, MetalworksConfig.MAX_COIN_VALUE))
+                                                        .executes(c -> value(c.getSource(),
+                                                                StringArgumentType.getString(c, "name"),
+                                                                StringArgumentType.getString(c, "metal"),
+                                                                StringArgumentType.getString(c, "size"),
+                                                                DoubleArgumentType.getDouble(c, "amount"))))))))
+                .then(Commands.literal("denom")
+                        .then(Commands.argument("name", StringArgumentType.word()).suggests(MY_NAMES)
+                                .then(Commands.argument("metal", StringArgumentType.word()).suggests(METALS)
+                                        .then(Commands.argument("size", StringArgumentType.word()).suggests(SIZES)
+                                                .then(Commands.argument("label", StringArgumentType.word())
+                                                        .executes(c -> denom(c.getSource(),
+                                                                StringArgumentType.getString(c, "name"),
+                                                                StringArgumentType.getString(c, "metal"),
+                                                                StringArgumentType.getString(c, "size"),
+                                                                StringArgumentType.getString(c, "label"))))))))
                 .then(Commands.literal("tax")
                         .then(Commands.argument("name", StringArgumentType.word()).suggests(MY_NAMES)
                                 .then(Commands.argument("percent", IntegerArgumentType.integer(0, MetalworksConfig.MAX_TAX_PERCENT))
@@ -82,9 +95,7 @@ public final class CurrencyCommands {
                                 .then(Commands.argument("size", StringArgumentType.word()).suggests(SIZES)
                                         .executes(c -> die(c.getSource(),
                                                 StringArgumentType.getString(c, "name"),
-                                                StringArgumentType.getString(c, "size"))))))
-                .then(Commands.literal("collect")
-                        .executes(c -> collect(c.getSource()))));
+                                                StringArgumentType.getString(c, "size")))))));
     }
 
     // ------------------------------------------------------------------ commands
@@ -101,56 +112,73 @@ public final class CurrencyCommands {
         }
         Currency c = data.create(player.getUUID(), player.getGameProfile().getName(), name);
         ModNetwork.syncAll(src.getServer());
-        ok(src, "Founded the currency " + c.name + ". Next: /currency value, /currency tax, and /currency die "
-                + c.name + " <dime|quarter|half|full> with a Blank Die in your hand.");
+        ok(src, "Founded " + c.name + ". It starts as a copy of the Standard (US) system, in cents. Set your own coin values with "
+                + "/currency value, name coins with /currency denom, then /currency die " + c.name + " <size> with a Blank Die.");
         return 1;
     }
 
     private static int list(CommandSourceStack src) {
-        CurrencyData data = CurrencyData.get(src.getServer());
-        ok(src, "Standard (built in, no owner, no tax)");
-        for (Currency c : data.all()) {
+        ok(src, "US (built in: cents; villagers of desert, savanna and jungle biomes)");
+        ok(src, "Sterling (built in: pre-decimal pence; villagers of plains, taiga, snow and swamp biomes)");
+        for (Currency c : CurrencyData.get(src.getServer()).all()) {
             ok(src, c.name + "  -  by " + c.ownerName + "  -  tax " + c.taxPercent + "%");
         }
         return 1;
     }
 
     private static int info(CommandSourceStack src, String name) {
-        Currency c = name.equalsIgnoreCase("standard") ? Currency.standard() : CurrencyData.get(src.getServer()).findByName(name);
+        Currency c = CurrencyData.get(src.getServer()).lookup(name);
         if (c == null) return fail(src, "No currency called " + name + ".");
 
-        ok(src, "== " + c.name + (c.isStandard() ? "" : "  (by " + c.ownerName + ")") + " ==");
-        StringBuilder vals = new StringBuilder();
+        ok(src, "== " + c.name + (c.owner == null ? "  (built in)" : "  (by " + c.ownerName + ")") + " ==");
         for (Metal m : Metal.values()) {
-            if (vals.length() > 0) vals.append(", ");
-            vals.append(m.displayName).append(' ').append(c.values[m.ordinal()]);
+            StringBuilder line = new StringBuilder(m.displayName).append(":");
+            for (CoinSize s : CoinSize.values()) {
+                line.append("  ").append(s.id()).append(' ').append(Coins.format(c.face(m.ordinal(), s)));
+                String label = c.denomName(m.ordinal(), s);
+                if (label != null) line.append(" (").append(label).append(')');
+            }
+            ok(src, line.toString());
         }
-        ok(src, "Metal values (per full coin): " + vals);
-        ok(src, "Sales tax: " + c.taxPercent + "%   Exchange rate: 1 " + c.name + " unit = "
-                + Coins.format(c.rate()) + " Standard units");
-        ok(src, "1 emerald = " + Coins.format(MetalworksConfig.EMERALD_UNITS / c.rate()) + " " + c.name + " units");
-        if (!c.isStandard()) {
-            ok(src, "Note: villagers never value a coin above its metal content, so overvaluing a metal only changes "
-                    + "face values, not what a villager will accept.");
-        }
-        ServerPlayer p = src.getPlayer();
-        if (p != null && p.getUUID().equals(c.owner)) ok(src, "Uncollected tax: " + c.treasuryCount() + " coins");
+        ok(src, "Sales tax " + c.taxPercent + "%.  Floating rate: 1 unit = " + Coins.format(c.rate())
+                + " Standard cents (backing " + Coins.format(c.backing()) + ", drift " + Coins.format(c.drift * 100) + "%).");
+        ok(src, "Villagers and changers never honour a coin above its ideal Standard worth, so over-valuing a metal only "
+                + "makes that metal's coins worth less than their face against it. Face values decide prices inside your currency.");
         return 1;
     }
 
-    private static int value(CommandSourceStack src, String name, String metalName, int amount) throws CommandSyntaxException {
+    private static int value(CommandSourceStack src, String name, String metalName, String sizeName, double amount)
+            throws CommandSyntaxException {
         Currency c = owned(src, name);
         if (c == null) return 0;
         Metal metal = CurrencyData.parseMetal(metalName);
-        if (metal == null) {
-            return fail(src, "Unknown metal. Use one of: " + String.join(", ",
-                    Arrays.stream(Metal.values()).map(m -> m.name().toLowerCase()).toList()));
-        }
-        c.values[metal.ordinal()] = amount;
+        CoinSize size = CoinSize.parse(sizeName);
+        if (metal == null) return fail(src, "Unknown metal. Use: " + metalList());
+        if (size == null) return fail(src, "Size must be dime, quarter, half or full.");
+        c.values[metal.ordinal()][size.ordinal()] = amount;
         CurrencyData.get(src.getServer()).setDirty();
         ModNetwork.syncAll(src.getServer());
-        ok(src, c.name + ": " + metal.displayName + " is now worth " + amount
-                + ". Exchange rate: 1 unit = " + Coins.format(c.rate()) + " Standard units.");
+        double worth = c.worth(metal.ordinal(), size);
+        ok(src, c.name + ": a " + metal.displayName + " " + size.displayName + " is now worth " + Coins.format(amount)
+                + ". Villagers will honour it at " + Coins.format(worth) + " Standard cents (a pure coin is worth at most "
+                + Coins.format(Currency.ideal(metal.ordinal(), size)) + ").");
+        return 1;
+    }
+
+    private static int denom(CommandSourceStack src, String name, String metalName, String sizeName, String label)
+            throws CommandSyntaxException {
+        Currency c = owned(src, name);
+        if (c == null) return 0;
+        Metal metal = CurrencyData.parseMetal(metalName);
+        CoinSize size = CoinSize.parse(sizeName);
+        if (metal == null) return fail(src, "Unknown metal. Use: " + metalList());
+        if (size == null) return fail(src, "Size must be dime, quarter, half or full.");
+        String text = label.equals("-") ? null : label.replace('_', ' ');
+        if (text != null && text.length() > 24) return fail(src, "Keep the name under 24 characters.");
+        c.names[metal.ordinal()][size.ordinal()] = text;
+        CurrencyData.get(src.getServer()).setDirty();
+        ModNetwork.syncAll(src.getServer());
+        ok(src, text == null ? "Cleared the name." : "A " + metal.displayName + " " + size.displayName + " is now called " + text + ".");
         return 1;
     }
 
@@ -181,24 +209,11 @@ public final class CurrencyCommands {
         return 1;
     }
 
-    private static int collect(CommandSourceStack src) throws CommandSyntaxException {
-        ServerPlayer player = src.getPlayerOrException();
-        CurrencyData data = CurrencyData.get(src.getServer());
-        int total = 0;
-        for (Currency c : data.ownedBy(player.getUUID())) {
-            List<ItemStack> stacks = c.drainTreasury();
-            for (ItemStack s : stacks) {
-                total += s.getCount();
-                if (!player.getInventory().add(s)) player.drop(s, false);
-            }
-        }
-        data.setDirty();
-        if (total == 0) return fail(src, "Nothing to collect.");
-        ok(src, "Collected " + total + " coins of sales tax.");
-        return 1;
-    }
-
     // ------------------------------------------------------------------ helpers
+
+    private static String metalList() {
+        return String.join(", ", Arrays.stream(Metal.values()).map(m -> m.name().toLowerCase(Locale.ROOT)).toList());
+    }
 
     /** The currency if it exists and the sender owns it; otherwise sends the reason and returns null. */
     private static Currency owned(CommandSourceStack src, String name) throws CommandSyntaxException {

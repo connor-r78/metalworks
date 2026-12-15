@@ -2,6 +2,7 @@ package com.example.metalworks;
 
 import com.example.metalworks.currency.CoinSize;
 import com.example.metalworks.currency.Coins;
+import com.example.metalworks.currency.Currency;
 import com.example.metalworks.item.CoinDieItem;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -31,10 +32,12 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.NICKEL_INGOT.get());
                         output.accept(ModItems.MANGANESE_INGOT.get());
                         output.accept(ModItems.SILVER_INGOT.get());
+                        output.accept(ModItems.SILVER_NUGGET.get());
                         output.accept(ModItems.ALLOY_INGOT.get());
                         output.accept(ModItems.MINTING_DIE.get());
                         for (CoinSize size : CoinSize.values()) {
                             output.accept(CoinDieItem.create(null, size));
+                            output.accept(CoinDieItem.createFor(Currency.BRITISH_ID, size));
                         }
                         for (Metal metal : Metal.values()) {
                             output.accept(Coins.create(Alloys.pure(metal), null, CoinSize.FULL, 1));

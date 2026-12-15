@@ -23,12 +23,12 @@ public final class ModNetwork {
 
     public static void syncTo(ServerPlayer player) {
         CurrencyData data = CurrencyData.get(player.getServer());
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncCurrenciesPacket(data.all()));
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncCurrenciesPacket(data.syncList()));
     }
 
     /** Call after any change to a currency (created, values, tax). */
     public static void syncAll(MinecraftServer server) {
         CurrencyData data = CurrencyData.get(server);
-        CHANNEL.send(PacketDistributor.ALL.noArg(), new SyncCurrenciesPacket(data.all()));
+        CHANNEL.send(PacketDistributor.ALL.noArg(), new SyncCurrenciesPacket(data.syncList()));
     }
 }

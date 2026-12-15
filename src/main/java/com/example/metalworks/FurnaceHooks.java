@@ -77,13 +77,14 @@ public final class FurnaceHooks {
             attachComposition(out, s);
         }
 
-        // Silver byproduct: ores and raws only (not remelted ingots), always pure.
+        // Silver byproduct: a few pure nuggets, from ores and raws only (not remelted ingots).
         if (smelted && !s.inputBefore.isEmpty()
                 && Metal.ofIngot(s.inputBefore.getItem()) == null
                 && (s.inputBefore.is(ModTags.SILVER_BEARING) || Metal.ofOre(s.inputBefore.getItem()) != null)
                 && serverLevel.getRandom().nextFloat() < MetalworksConfig.SILVER_BYPRODUCT_CHANCE) {
             Containers.dropItemStack(serverLevel, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5,
-                    new ItemStack(ModItems.SILVER_INGOT.get()));
+                    new ItemStack(ModItems.SILVER_NUGGET.get(), MetalworksConfig.SILVER_NUGGETS_MIN
+                            + serverLevel.getRandom().nextInt(MetalworksConfig.SILVER_NUGGETS_MAX - MetalworksConfig.SILVER_NUGGETS_MIN + 1)));
         }
     }
 

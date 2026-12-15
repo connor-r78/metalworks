@@ -1,116 +1,161 @@
 package com.example.metalworks.villager;
 
-import com.example.metalworks.Alloys;
-import com.example.metalworks.Metal;
 import com.example.metalworks.Metalworks;
 import com.example.metalworks.MetalworksConfig;
 import com.example.metalworks.ModVillagers;
-import com.example.metalworks.currency.CoinSize;
+import com.example.metalworks.currency.CurrencyData;
+import com.example.metalworks.currency.Currency;
 import com.example.metalworks.currency.Coins;
 import com.example.metalworks.item.CoinItem;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import com.example.metalworks.network.ModNetwork;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.AbstractVillager;
-import net.minecraft.world.entity.npc.VillagerTrades.ItemListing;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraftforge.common.BasicItemListing;
+import net.minecraft.world.entity.npc.VillagerTrades.ItemListing;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerContainerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.entity.player.TradeWithVillagerEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.event.village.VillagerTradesEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
 
 @Mod.EventBusSubscriber(modid = Metalworks.MOD_ID)
 public final class VillagerEvents {
     private VillagerEvents() {}
 
+    private static final Map<UUID, AbstractVillager> ACTIVE_MERCHANTS =
+        new ConcurrentHashMap<>();
+
     /**
-     * The trade window just opened (offers are sent to the client right after this event). Vanilla has already
-     * applied this player's reputation prices, so we convert those. Any leftover temporary offers (e.g. after a
-     * crash) are removed first; then, if the player holds a coin, the coin-priced offers are added.
+     * Sneak + right-click a villager with an empty hand: a currency owner collects the sales tax it owes them.
+     * (Sneaking doesn't open the trade window, so this never fights with trading.)
      */
     @SubscribeEvent
-    public static void onOpen(PlayerContainerEvent.Open event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || !(event.getContainer() instanceof MerchantMenu menu)) return;
-        TradeInjector.strip(menu.getOffers());
-
-        ItemStack held = player.getMainHandItem();
-        if (!(held.getItem() instanceof CoinItem) || Alloys.composition(held) == null) return;
-
-        // The menu doesn't say which merchant it belongs to; the one currently trading with this player does.
-        List<AbstractVillager> merchants = player.level().getEntitiesOfClass(AbstractVillager.class,
-                player.getBoundingBox().inflate(12.0), v -> v.getTradingPlayer() == player);
-        if (!merchants.isEmpty()) TradeInjector.inject(merchants.get(0), player, held);
+    public static void onInteract(PlayerInteractEvent.EntityInteract event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND || !(event.getTarget() instanceof AbstractVillager villager)) return;
+        if (event.getEntity().isSecondaryUseActive() && event.getEntity().getMainHandItem().isEmpty()) {
+            if (!event.getLevel().isClientSide() && event.getEntity() instanceof ServerPlayer player) {
+                MinecraftServer server = player.getServer();
+                if (server != null && !CurrencyData.get(server).ownedBy(player.getUUID()).isEmpty()) {
+                    Trades.collectTax(player, villager);
+                    event.setCancellationResult(InteractionResult.SUCCESS);
+                    event.setCanceled(true);
+                }
+            }
+            return;
+        }
+        // The Money Changer keeps its specialized stock-based exchange offers in the vanilla merchant menu.
+        if (Trades.isChanger(villager)) return;
     }
 
-    /** Remove the temporary offers when the window closes (also fires on logout and walking away). */
+    /** The trade window just opened (offers are sent to the client right after this event). */
     @SubscribeEvent
-    public static void onClose(PlayerContainerEvent.Close event) {
-        if (event.getEntity().level().isClientSide()) return;
-        if (event.getContainer() instanceof MerchantMenu menu) {
-            TradeInjector.strip(menu.getOffers());
+    public static void onOpen(PlayerContainerEvent.Open event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)
+                || !(event.getContainer() instanceof MerchantMenu)) return;
+
+        AbstractVillager merchant = Trades.merchantOf(player);
+        if (merchant != null) {
+            ACTIVE_MERCHANTS.put(player.getUUID(), merchant);
+            Trades.open(player, merchant);
         }
     }
 
-    /** Safety net: never save temporary offers into the world. */
+    /** Fires on close, logout and walking away: the villager gets its real offers back. */
+    @SubscribeEvent
+    public static void onClose(PlayerContainerEvent.Close event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)
+                || !(event.getContainer() instanceof MerchantMenu menu)) return;
+
+        AbstractVillager merchant = ACTIVE_MERCHANTS.remove(player.getUUID());
+
+        if (merchant != null) {
+            Trades.close(player, merchant, menu.getOffers());
+        } else {
+            TradeSnapshots.forget(player);
+        }
+    }
+
+
+    @SubscribeEvent
+    public static void onTrade(TradeWithVillagerEvent event) {
+        if (event.getEntity() instanceof ServerPlayer buyer) {
+            Trades.onTrade(buyer, event.getAbstractVillager(), event.getMerchantOffer());
+        }
+    }
+
+    /** A villager loading after a crash mid-trade gets its real offers back. */
+    @SubscribeEvent
+    public static void onJoin(EntityJoinLevelEvent event) {
+        if (!event.getLevel().isClientSide() && event.getEntity() instanceof AbstractVillager v) Trades.recover(v);
+    }
+
+    /** Never save the temporary coin offers into the world. */
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         for (ServerLevel level : event.getServer().getAllLevels()) {
             for (Entity e : level.getAllEntities()) {
-                if (e instanceof AbstractVillager v) TradeInjector.strip(v.getOffers());
+                if (e instanceof AbstractVillager v) {
+                    Trades.restoreOffers(v.getOffers());
+                    Purse.takeStash(v);
+                }
             }
         }
     }
 
-    /** Keeps the emerald offer and its coin copy sharing one stock, and pays the currency owner's sales tax. */
     @SubscribeEvent
-    public static void onTrade(TradeWithVillagerEvent event) {
-        if (event.getEntity() instanceof ServerPlayer buyer) {
-            TradeInjector.onTrade(buyer, event.getMerchantOffer());
+    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && event.side.isServer() && event.player instanceof ServerPlayer player) {
+            TradeSnapshots.record(player);
         }
     }
 
-    // ------------------------------------------------------------------ Money Changer's own stock
+    @SubscribeEvent
+    public static void onLevelTick(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
+        long time = level.getGameTime();
+        if (time % MetalworksConfig.GOSSIP_INTERVAL_TICKS == 0) Gossip.run(level);
+        if (level.dimension() == Level.OVERWORLD && time % 24000L == 0L) {
+            // the floating exchange rates take their daily step
+            CurrencyData.get(level.getServer()).driftDaily(level.getRandom());
+            ModNetwork.syncAll(level.getServer());
+        }
+    }
 
-    /** Emeralds -> Standard coins, with the changer's spread. (Player currencies can never be bought here.) */
+    // ------------------------------------------------------------------ the Money Changer's fixed stock
+
+    /** Money Changer offers are generated dynamically by Trades when its merchant menu opens. */
     @SubscribeEvent
     public static void onTrades(VillagerTradesEvent event) {
         if (event.getType() != ModVillagers.MONEY_CHANGER.get()) return;
+        // Vanilla requires at least one profession offer before it will open the merchant screen.
+        // Trades.open() removes this harmless placeholder and generates the real exchange offers.
         Int2ObjectMap<List<ItemListing>> trades = event.getTrades();
-
-        add(trades, 1, buy(1, Metal.IRON, CoinSize.FULL));
-        add(trades, 1, buy(1, Metal.SILVER, CoinSize.HALF));
-        add(trades, 2, buy(1, Metal.SILVER, CoinSize.QUARTER));
-        add(trades, 2, buy(1, Metal.SILVER, CoinSize.FULL));
-        add(trades, 3, buy(2, Metal.GOLD, CoinSize.FULL));
-        add(trades, 3, buy(1, Metal.GOLD, CoinSize.HALF));
-        add(trades, 4, buy(4, Metal.GOLD, CoinSize.FULL));
-        add(trades, 5, buy(8, Metal.GOLD, CoinSize.FULL));
-    }
-
-    private static void add(Int2ObjectMap<List<ItemListing>> trades, int level, ItemListing listing) {
-        List<ItemListing> list = trades.get(level);
-        if (list == null) {
-            list = new ArrayList<>();
-            trades.put(level, list);
+        List<ItemListing> levelOne = trades.get(1);
+        if (levelOne == null) {
+            levelOne = new ArrayList<>();
+            trades.put(1, levelOne);
         }
-        list.add(listing);
-    }
-
-    private static ItemListing buy(int emeralds, Metal metal, CoinSize size) {
-        double unit = metal.value * size.fraction();
-        int count = (int) Math.floor(emeralds * (double) MetalworksConfig.EMERALD_UNITS
-                * (1.0 - MetalworksConfig.CHANGER_FEE) / unit);
-        count = Math.max(1, Math.min(64, count));
-        ItemStack coins = Coins.create(Alloys.pure(metal), null, size, count);
-        return new BasicItemListing(new ItemStack(Items.EMERALD, emeralds), coins, 16, 2, 0.05f);
+        levelOne.add(new BasicItemListing(new ItemStack(Items.EMERALD), new ItemStack(Items.EMERALD), 1, 1, 0.0f));
     }
 }

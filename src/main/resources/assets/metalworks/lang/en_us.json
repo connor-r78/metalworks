@@ -14,5 +14,6 @@
   "item.metalworks.coin": "Coin",
   "item.metalworks.minting_die": "Blank Die",
   "item.metalworks.coin_die": "Coin Die",
-  "entity.minecraft.villager.metalworks.money_changer": "Money Changer"
+  "entity.minecraft.villager.metalworks.money_changer": "Money Changer",
+  "item.metalworks.silver_nugget": "Silver Nugget"
 }

@@ -20,6 +20,6 @@ public final class CurrencyCache {
     }
 
     public static Currency get(UUID id) {
-        return id == null ? Currency.standard() : currencies.get(id);
+        return id == null || Currency.STANDARD_ID.equals(id) ? Currency.standard() : currencies.get(id);
     }
 }

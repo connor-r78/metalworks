@@ -6,6 +6,7 @@ import com.example.metalworks.currency.Coins;
 import com.example.metalworks.currency.Currency;
 import com.example.metalworks.currency.CurrencyData;
 import com.example.metalworks.item.CoinDieItem;
+import com.example.metalworks.item.CoinItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -23,10 +24,12 @@ import net.minecraft.world.phys.BlockHitResult;
 import java.util.UUID;
 
 /**
- * Right-click with an ingot (pure or alloy) in the main hand and an engraved coin die in the off-hand.
- * The die decides the coin size and the currency; the coins keep the ingot's composition.
- * The press itself does not check who you are: whoever holds a die can use it (dies can be lent or sold),
+ * <b>Minting:</b> right-click with an ingot (pure or alloy) in the main hand and an engraved coin die in the off-hand.
+ * The die decides the size and the currency; the coins keep the ingot's composition. Whoever holds a die can use it,
  * but only a currency's owner can engrave dies for it.
+ *
+ * <p><b>Melting:</b> right-click with a stack of coins in the main hand. Every full ingot's worth of coins
+ * (4 full / 8 half / 16 quarter / 40 dime) turns back into one ingot with the coins' composition.
  */
 public class CoinPressBlock extends Block {
     public CoinPressBlock(Properties properties) {
@@ -37,9 +40,11 @@ public class CoinPressBlock extends Block {
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        ItemStack held = player.getItemInHand(hand);
 
-        ItemStack ingot = player.getItemInHand(hand);
-        int[] composition = Alloys.ingotComposition(ingot);
+        if (held.getItem() instanceof CoinItem) return melt(level, pos, player, held);
+
+        int[] composition = Alloys.ingotComposition(held);
         if (composition == null) return InteractionResult.PASS;
 
         ItemStack die = player.getOffhandItem();
@@ -53,24 +58,47 @@ public class CoinPressBlock extends Block {
         if (level.isClientSide) return InteractionResult.SUCCESS;
 
         UUID currencyId = CoinDieItem.currencyId(die);
-        if (currencyId != null) {
-            Currency currency = CurrencyData.get(player.getServer()).get(currencyId);
-            if (currency == null) {
-                player.displayClientMessage(Component.literal("This die's currency no longer exists"), true);
-                return InteractionResult.FAIL;
-            }
+        Currency currency = CurrencyData.get(player.getServer()).get(currencyId);
+        if (currency == null) {
+            player.displayClientMessage(Component.literal("This die's currency no longer exists"), true);
+            return InteractionResult.FAIL;
         }
 
         CoinSize size = CoinDieItem.size(die);
         ItemStack coins = Coins.create(composition, currencyId, size, size.perIngot);
 
-        if (!player.getAbilities().instabuild) ingot.shrink(1);
+        if (!player.getAbilities().instabuild) held.shrink(1);
         die.hurtAndBreak(size.dieWear, player, p -> p.broadcastBreakEvent(InteractionHand.OFF_HAND));
 
-        if (!player.getInventory().add(coins)) {
-            Containers.dropItemStack(level, player.getX(), player.getY(), player.getZ(), coins);
-        }
+        give(level, player, coins);
         level.playSound(null, pos, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.6f, 1.5f);
         return InteractionResult.SUCCESS;
+    }
+
+    private InteractionResult melt(Level level, BlockPos pos, Player player, ItemStack coins) {
+        int[] composition = Alloys.composition(coins);
+        if (composition == null) return InteractionResult.PASS;           // a price template, not a real coin
+
+        int perIngot = Coins.size(coins).perIngot;
+        int ingots = coins.getCount() / perIngot;
+        if (ingots < 1) {
+            if (!level.isClientSide) {
+                player.displayClientMessage(Component.literal("Melting needs " + perIngot
+                        + " coins of this size for each ingot"), true);
+            }
+            return InteractionResult.FAIL;
+        }
+        if (level.isClientSide) return InteractionResult.SUCCESS;
+
+        coins.shrink(ingots * perIngot);
+        give(level, player, Alloys.ingot(composition, ingots));
+        level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.7f, 1.0f);
+        return InteractionResult.SUCCESS;
+    }
+
+    private static void give(Level level, Player player, ItemStack stack) {
+        if (!player.getInventory().add(stack)) {
+            Containers.dropItemStack(level, player.getX(), player.getY(), player.getZ(), stack);
+        }
     }
 }
