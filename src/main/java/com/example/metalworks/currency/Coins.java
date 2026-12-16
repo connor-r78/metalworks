@@ -49,23 +49,30 @@ public final class Coins {
         return CoinSize.FULL;
     }
 
-    /** Index of the metal that makes up at least MIN_PRIMARY_SHARE of the coin, else -1 (not money). */
+    /** Which metal this composition counts as in the default (player-currency) standard, else -1 (not money). */
     public static int primaryOf(int[] composition) {
-        int best = -1, share = 0;
+        return primaryOf(composition, null);
+    }
+
+    /**
+     * Which metal a coin of this composition counts as in this currency, else -1 (debased, not money). A coin must meet
+     * the currency's legal fineness for its metal (see Currency.minFineness); a 75/25 copper-nickel alloy (+-1%)
+     * counts as nickel coinage in every currency.
+     */
+    public static int primaryOf(int[] composition, @Nullable UUID currency) {
+        int cu = Metal.COPPER.ordinal(), ni = Metal.NICKEL.ordinal();
+        if (Math.abs(composition[cu] - 750) <= 10 && Math.abs(composition[ni] - 250) <= 10) return ni;
         for (int i = 0; i < composition.length; i++) {
-            if (composition[i] > share) {
-                share = composition[i];
-                best = i;
-            }
+            if (composition[i] >= Currency.minFineness(currency, i)) return i;
         }
-        return share >= Math.round(MetalworksConfig.MIN_PRIMARY_SHARE * 1000) ? best : -1;
+        return -1;
     }
 
     public static int primary(ItemStack stack) {
         CompoundTag t = stack.getTag();
         if (t != null && t.contains(TAG_PRIMARY, Tag.TAG_ANY_NUMERIC)) return t.getInt(TAG_PRIMARY);
         int[] c = Alloys.composition(stack);
-        return c == null ? -1 : primaryOf(c);
+        return c == null ? -1 : primaryOf(c, currencyId(stack));
     }
 
     public static ItemStack create(int[] composition, @Nullable UUID currency, CoinSize size, int count) {
@@ -74,7 +81,7 @@ public final class Coins {
         CompoundTag tag = stack.getOrCreateTag();
         tag.putUUID(TAG_CURRENCY, currency == null ? Currency.STANDARD_ID : currency);
         tag.putInt(TAG_SIZE, size.ordinal());
-        tag.putInt(TAG_PRIMARY, primaryOf(composition));
+        tag.putInt(TAG_PRIMARY, primaryOf(composition, currency == null ? Currency.STANDARD_ID : currency));
         return stack;
     }
 
@@ -182,8 +189,11 @@ public final class Coins {
         tooltip.addAll(Alloys.loreLines(c));
         int m = primary(stack);
         if (m < 0) {
+            int best = 0;
+            for (int i = 1; i < c.length; i++) if (c[i] > c[best]) best = i;
             tooltip.add(Component.literal("Too debased to be money (needs "
-                    + Math.round(MetalworksConfig.MIN_PRIMARY_SHARE * 100) + "% of one metal)").withStyle(ChatFormatting.RED));
+                    + Math.round(Currency.minFineness(id, best) / 10.0) + "% " + Metal.values()[best].displayName
+                    + ", or 75/25 cupronickel)").withStyle(ChatFormatting.RED));
         } else if (cur != null) {
             tooltip.add(Component.literal("Value: " + format(faceValue(stack, cur))).withStyle(ChatFormatting.GOLD));
             if (flag.isAdvanced()) {

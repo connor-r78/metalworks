@@ -139,6 +139,41 @@ public final class Currency {
         return names[metal][size.ordinal()];
     }
 
+    /**
+     * Legal fineness (parts per thousand of the primary metal) for a coin of this currency and metal; below it the coin is
+     * debased. US silver and gold are .900; Sterling silver is sterling (.925) and Sterling gold is crown gold (22 carat,
+     * .916). Everything else (and every player currency) uses MetalworksConfig.MIN_PRIMARY_SHARE.
+     */
+    public static int minFineness(@org.jetbrains.annotations.Nullable UUID currency, int metal) {
+        boolean noble = metal == Metal.SILVER.ordinal() || metal == Metal.GOLD.ordinal();
+        if (noble && (currency == null || STANDARD_ID.equals(currency))) return 900;
+        if (BRITISH_ID.equals(currency)) {
+            if (metal == Metal.SILVER.ordinal()) return 925;
+            if (metal == Metal.GOLD.ordinal()) return 916;
+        }
+        return (int) Math.round(MetalworksConfig.MIN_PRIMARY_SHARE * 1000);
+    }
+
+    /**
+     * The alloy a mint of this currency strikes a coin of this metal from: silver and gold are cut with copper to the legal
+     * fineness (crown gold is 11:1, so .917), nickel coinage is 75/25 cupronickel, everything else is pure.
+     */
+    public int[] standardComposition(int metal) {
+        int[] c = new int[M];
+        int cu = Metal.COPPER.ordinal();
+        if (metal == Metal.NICKEL.ordinal()) {
+            c[cu] = 750;
+            c[metal] = 250;
+        } else if (metal == Metal.SILVER.ordinal() || metal == Metal.GOLD.ordinal()) {
+            int fine = BRITISH_ID.equals(id) && metal == Metal.GOLD.ordinal() ? 917 : minFineness(id, metal);
+            c[metal] = Math.min(1000, fine);
+            c[cu] = 1000 - c[metal];
+        } else {
+            c[metal] = 1000;
+        }
+        return c;
+    }
+
     /** Coins struck from one ingot of this metal in this currency. */
     public int perIngot(int metal, CoinSize size) {
         return perIngot[metal][size.ordinal()];
@@ -146,7 +181,7 @@ public final class Currency {
 
     /** Same, for a coin of this composition (debased coins with no primary metal use the size default). */
     public int perIngotFor(int[] composition, CoinSize size) {
-        int m = Coins.primaryOf(composition);
+        int m = Coins.primaryOf(composition, id);
         return m < 0 ? size.perIngot : perIngot(m, size);
     }
 

@@ -135,6 +135,7 @@ public final class VillagerEvents {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
         long time = level.getGameTime();
         if (time % MetalworksConfig.GOSSIP_INTERVAL_TICKS == 0) Gossip.run(level);
+        if (time % MetalworksConfig.PICKUP_INTERVAL_TICKS == 0) Pickup.run(level);
         if (level.dimension() == Level.OVERWORLD && time % 24000L == 0L) {
             // the floating exchange rates take their daily step
             CurrencyData.get(level.getServer()).driftDaily(level.getRandom());

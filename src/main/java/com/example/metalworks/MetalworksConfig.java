@@ -23,10 +23,11 @@ public final class MetalworksConfig {
     public static final int DIE_DURABILITY = 512;
 
     /**
-     * A coin's primary metal must make up at least this share of it to count as money. Below it the coin is
-     * "debased" and worthless as currency (it can still be melted). 0.70 caps how far a mint can water down coins.
+     * Default fineness: a coin's primary metal must make up at least this share of it to count as money (the built-in
+     * currencies set their own, see Currency.minFineness). Below it the coin is
+     * "debased" and worthless as currency (it can still be melted). 0.80 caps how far a mint can water down coins.
      */
-    public static final double MIN_PRIMARY_SHARE = 0.70;
+    public static final double MIN_PRIMARY_SHARE = 0.80;
 
     // ---- economy ----
 
@@ -90,4 +91,10 @@ public final class MetalworksConfig {
     public static final int GOSSIP_INTERVAL_TICKS = 200;
     public static final double GOSSIP_RADIUS = 6.0, GOSSIP_CHANCE = 0.35;
     public static final int GOSSIP_VILLAGERS_PER_RUN = 24;
+
+    // ---- coins on the ground ----
+
+    /** Every this many ticks, villagers look for coins lying within PICKUP_RADIUS blocks and put them in their purse. */
+    public static final int PICKUP_INTERVAL_TICKS = 10;
+    public static final double PICKUP_RADIUS = 3;
 }
