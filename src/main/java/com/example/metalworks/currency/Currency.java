@@ -99,8 +99,16 @@ public final class Currency {
         set(c, Metal.MANGANESE, 3, 6, 12, 24);
         set(c, Metal.SILVER, 3, 6, 12, 30);
         set(c, Metal.GOLD, 126, 252, 504, 1260);
-        // A two guinea (504) is 2/5 of a five guinea (1260), so it holds 2/5 of the metal: 0.1 ingot, i.e. 10 per ingot.
-        c.perIngot[Metal.GOLD.ordinal()][CoinSize.HALF.ordinal()] = 10;
+        // Metal content, in coins per ingot. Sterling coins are real money, not tokens: silver is proportional to face,
+        // so a half crown holds half the silver of a US dollar (50 cents' worth against 100). Gold is the same scale
+        // (a two guinea holds as much gold as an eagle, a guinea half, a half guinea a quarter). A five guinea would be
+        // 2.5 eagles, which is 1.6 coins per ingot; coins per ingot must be whole, so it is 2 (two eagles' worth).
+        int[] silverPerIngot = { 80, 40, 20, 8 };   // threepence, sixpence, shilling, half crown
+        int[] goldPerIngot = { 16, 8, 4, 2 };       // half guinea, guinea, two guinea, five guinea
+        for (CoinSize size : CoinSize.values()) {
+            c.perIngot[Metal.SILVER.ordinal()][size.ordinal()] = silverPerIngot[size.ordinal()];
+            c.perIngot[Metal.GOLD.ordinal()][size.ordinal()] = goldPerIngot[size.ordinal()];
+        }
         name(c, Metal.COPPER, CoinSize.DIME, "Half Farthing");
         name(c, Metal.COPPER, CoinSize.QUARTER, "Farthing");
         name(c, Metal.COPPER, CoinSize.HALF, "Halfpenny");

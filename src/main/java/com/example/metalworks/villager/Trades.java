@@ -302,17 +302,22 @@ public final class Trades {
         offers.removeIf(o -> (o.getCostA().is(Items.EMERALD) && o.getCostB().isEmpty() && o.getResult().is(Items.EMERALD))
                 || isMetalIngot(o.getCostA()) || isMetalIngot(o.getCostB()) || isMetalIngot(o.getResult()));
 
-        int added = 0;
         // Built-in US and Sterling coins are issued on demand, not drawn from a purse.
-        // Include all named adjacent denominations so common change such as $1 <-> 2 half-dollars
-        // is always present, regardless of the player's held item or the changer's history.
-        added += addBuiltInDenominationOffers(offers, Currency.standard(), Integer.MAX_VALUE);
+        // Include all named adjacent denominations of one metal (so common change such as $1 <-> 2 half-dollars
+        // is always present) plus every exact face-value swap between named denominations of DIFFERENT metals
+        // (1 silver dollar = 1 gold dollar, 10 cents = 1 dime, 21 sixpence = 1 half guinea ...),
+        // regardless of the changer's history.
         Currency sterling = data.get(Currency.BRITISH_ID);
-        added += addBuiltInDenominationOffers(offers, sterling, Integer.MAX_VALUE);
-        // A standing two-way exchange between US dollars and Sterling crowns.
-        addBuiltInCurrencyExchange(offers, Currency.standard(), sterling);
+        MerchantOffers builtIn = new MerchantOffers();
+        addBuiltInDenominationOffers(builtIn, Currency.standard(), Integer.MAX_VALUE);
+        addBuiltInDenominationOffers(builtIn, sterling, Integer.MAX_VALUE);
+        // That table is long, so the offers that spend the coin the player is holding come first.
+        if (coin) heldFirst(builtIn, held);
+        offers.addAll(builtIn);
+        // Cross-currency exchange is built from the coin the player is holding (nothing is offered without one).
+        if (coin) addHeldCoinExchanges(offers, data, held);
         // The configured cap applies to custom purse-based offers, not the built-in exchange table.
-        added = 0;
+        int added = 0;
 
         // Player-created currencies retain finite stock and therefore continue to use the purse.
         double net = 1.0 - MetalworksConfig.CHANGER_FEE;
@@ -377,10 +382,21 @@ public final class Trades {
         }
     }
 
-    /** Generate exact face-value conversions between adjacent named denominations. */
+    private record Denom(int metal, CoinSize size, double face) {}
+
+    /**
+     * Generate exact face-value conversions between named denominations of a built-in currency, no fee:
+     * <ul>
+     *   <li>adjacent denominations of the SAME metal (4 farthings = 1 penny, 2 half dollars = 1 dollar), and</li>
+     *   <li>any two denominations of DIFFERENT metals whose faces divide exactly into stacks of at most
+     *       {@link MetalworksConfig#CHANGER_CROSS_METAL_MAX_COUNT} (1 silver dollar = 1 gold dollar,
+     *       10 cents = 1 dime, 5 cents = 1 nickel, 21 sixpence = 1 half guinea).</li>
+     * </ul>
+     * Every swap is offered in both directions. The payment is a template (any purity of that coin pays); the
+     * payout is a pure coin.
+     */
     private static int addBuiltInDenominationOffers(MerchantOffers offers, Currency currency, int maxOffers) {
         if (currency == null || maxOffers <= 0) return 0;
-        record Denom(int metal, CoinSize size, double face) {}
         List<Denom> denoms = new ArrayList<>();
         for (int metal = 0; metal < Currency.metals(); metal++) {
             for (CoinSize size : CoinSize.values()) {
@@ -395,64 +411,151 @@ public final class Trades {
                 .thenComparingInt(d -> d.size().ordinal()));
 
         int added = 0;
+        // Same metal: neighbours only.
         for (int i = 0; i + 1 < denoms.size() && added < maxOffers; i++) {
             Denom low = denoms.get(i);
             Denom high = denoms.get(i + 1);
             if (low.metal() != high.metal()) continue;
-            int lowCount = 0, highCount = 0, smallest = Integer.MAX_VALUE;
-            for (int n = 1; n <= 64; n++) {
-                int m = (int) Math.round(n * low.face() / high.face());
-                if (m < 1 || m > 64) continue;
-                if (Math.abs(n * low.face() - m * high.face()) <= 1e-7 && n + m < smallest) {
-                    lowCount = n;
-                    highCount = m;
-                    smallest = n + m;
+            int[] r = exactRatio(low.face(), high.face(), 64);
+            if (r == null) continue;
+            added += addSwap(offers, currency, low, r[0], high, r[1]);
+        }
+
+        // Different metals: every exact pair, cheapest coin first.
+        if (MetalworksConfig.CHANGER_CROSS_METAL) {
+            List<Denom> byFace = new ArrayList<>(denoms);
+            byFace.sort(Comparator.comparingDouble(Denom::face)
+                    .thenComparingInt(Denom::metal)
+                    .thenComparingInt(d -> d.size().ordinal()));
+            for (int i = 0; i < byFace.size() && added < maxOffers; i++) {
+                for (int j = i + 1; j < byFace.size() && added < maxOffers; j++) {
+                    Denom low = byFace.get(i);
+                    Denom high = byFace.get(j);
+                    if (low.metal() == high.metal()) continue;
+                    int[] r = exactRatio(low.face(), high.face(), MetalworksConfig.CHANGER_CROSS_METAL_MAX_COUNT);
+                    if (r == null) continue;
+                    added += addSwap(offers, currency, low, r[0], high, r[1]);
                 }
             }
-            if (lowCount == 0) continue;
-
-            ItemStack lowPayment = Coins.template(currency.id, low.metal(), low.size(), lowCount);
-            ItemStack highPayout = Coins.create(Alloys.pure(Metal.values()[high.metal()]),
-                    currency.id, high.size(), highCount);
-            addChanger(offers, lowPayment, highPayout);
-            added++;
-            if (added >= maxOffers) break;
-
-            ItemStack highPayment = Coins.template(currency.id, high.metal(), high.size(), highCount);
-            ItemStack lowPayout = Coins.create(Alloys.pure(Metal.values()[low.metal()]),
-                    currency.id, low.size(), lowCount);
-            addChanger(offers, highPayment, lowPayout);
-            added++;
         }
         return added;
     }
 
-    /** Always offer a two-way exchange between the US dollar and Sterling half 
-     * crown. */
-    private static void addBuiltInCurrencyExchange(MerchantOffers offers, Currency us, Currency sterling) {
-        if (us == null || sterling == null) return;
-        addCurrencyExchangeDirection(offers, us, Metal.SILVER.ordinal(), CoinSize.FULL,
-                sterling, Metal.SILVER.ordinal(), CoinSize.FULL);
-        addCurrencyExchangeDirection(offers, sterling, Metal.SILVER.ordinal(), CoinSize.FULL,
-                us, Metal.SILVER.ordinal(), CoinSize.FULL);
+    /**
+     * The smallest whole counts {low, high} with low x lowFace == high x highFace and both at most maxCount
+     * (a payment slot and a result slot hold 64), or null if there are none.
+     */
+    private static int[] exactRatio(double lowFace, double highFace, int maxCount) {
+        int cap = Math.min(maxCount, 64);
+        for (int n = 1; n <= cap; n++) {
+            int m = (int) Math.round(n * lowFace / highFace);
+            if (m < 1 || m > cap) continue;
+            if (Math.abs(n * lowFace - m * highFace) <= 1e-7) return new int[] { n, m };
+        }
+        return null;
     }
 
-    private static void addCurrencyExchangeDirection(MerchantOffers offers, Currency source, int sourceMetal,
-                                                       CoinSize sourceSize, Currency target, int targetMetal,
-                                                       CoinSize targetSize) {
-        double sourceWorth = source.worth(sourceMetal, sourceSize);
-        double targetWorth = target.worth(targetMetal, targetSize);
-        double net = 1.0 - MetalworksConfig.CHANGER_FEE;
-        if (sourceWorth <= 0 || targetWorth <= 0 || net <= 0) return;
-        for (int sourceCount = 1; sourceCount <= 64; sourceCount++) {
-            int targetCount = (int) Math.floor(sourceCount * sourceWorth * net / targetWorth + 1e-9);
-            if (targetCount < 1 || targetCount > 64) continue;
-            ItemStack payment = Coins.template(source.id, sourceMetal, sourceSize, sourceCount);
-            ItemStack payout = Coins.create(Alloys.pure(Metal.values()[targetMetal]),
-                    target.id, targetSize, targetCount);
-            addChanger(offers, payment, payout);
-            return;
+    /** Adds `lowCount` low coins -> `highCount` high coins and back again. Returns the number of offers added (2). */
+    private static int addSwap(MerchantOffers offers, Currency currency, Denom low, int lowCount,
+                               Denom high, int highCount) {
+        addChanger(offers, Coins.template(currency.id, low.metal(), low.size(), lowCount),
+                Coins.create(Alloys.pure(Metal.values()[high.metal()]), currency.id, high.size(), highCount));
+        addChanger(offers, Coins.template(currency.id, high.metal(), high.size(), highCount),
+                Coins.create(Alloys.pure(Metal.values()[low.metal()]), currency.id, low.size(), lowCount));
+        return 2;
+    }
+
+    /** Stable sort: offers that are paid with the held coin's denomination (currency, metal, size) come first. */
+    private static void heldFirst(List<MerchantOffer> offers, ItemStack held) {
+        UUID currency = Coins.currencyId(held);
+        int metal = Coins.primary(held);
+        CoinSize size = Coins.size(held);
+        offers.sort(Comparator.comparingInt((MerchantOffer o) -> {
+            ItemStack pay = o.getBaseCostA();
+            return Coins.currencyId(pay).equals(currency) && Coins.primary(pay) == metal && Coins.size(pay) == size
+                    ? 0 : 1;
+        }));
+    }
+
+    /**
+     * Cross-currency exchange for the coin the player is holding, whatever its currency (US, Sterling or a player's
+     * own): the changer offers it for the same-metal coin of each built-in currency that isn't its own. The payout is
+     * the same size if that currency strikes one, else its nearest denomination of that metal by worth. The rate is
+     * worth-based with the changer fee, and the best whole-coin ratio (at most 64 each way) is the one offered.
+     * With no coin in hand there is no exchange.
+     */
+    private static void addHeldCoinExchanges(MerchantOffers offers, CurrencyData data, ItemStack held) {
+        UUID sourceId = Coins.currencyId(held);
+        Currency source = builtIn(data, sourceId);
+        int metal = Coins.primary(held);
+        CoinSize size = Coins.size(held);
+        if (source == null || metal < 0) return;
+        double sourceWorth = source.worth(metal, size);
+        if (sourceWorth <= 0) return;
+
+        for (UUID targetId : new UUID[] { Currency.STANDARD_ID, Currency.BRITISH_ID }) {
+            if (targetId.equals(sourceId)) continue;
+            Currency target = builtIn(data, targetId);
+            if (target == null) continue;
+            CoinSize targetSize = matchingSize(target, metal, size, sourceWorth);
+            if (targetSize == null) continue;
+            addCurrencyExchange(offers, held, source, target, metal, targetSize);
         }
+    }
+
+    private static Currency builtIn(CurrencyData data, UUID id) {
+        return Currency.STANDARD_ID.equals(id) ? Currency.standard() : data.get(id);
+    }
+
+    /** The target's named coin of this metal: this size if it has one, else the size nearest in worth. Null if none. */
+    private static CoinSize matchingSize(Currency target, int metal, CoinSize size, double worth) {
+        if (target.denomName(metal, size) != null && target.worth(metal, size) > 0) return size;
+        CoinSize best = null;
+        double bestGap = Double.MAX_VALUE;
+        for (CoinSize s : CoinSize.values()) {
+            if (target.denomName(metal, s) == null) continue;
+            double w = target.worth(metal, s);
+            if (w <= 0) continue;
+            double gap = Math.abs(w - worth);
+            if (gap < bestGap) {
+                best = s;
+                bestGap = gap;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * One offer: n of the player's coin for m pure target coins, the n that loses the least to rounding. The payment is
+     * the exact coin in hand (so its real metal content is known and a debased coin can't pass as a full one). m is
+     * capped twice: by worth (minus the fee), and by metal, so the payout never holds more metal than was paid in,
+     * which would let a player melt the profit at the press whenever a currency's rate drifts below its metal.
+     */
+    private static void addCurrencyExchange(MerchantOffers offers, ItemStack held, Currency source, Currency target,
+                                            int metal, CoinSize targetSize) {
+        double sourceWorth = source.worth(metal, Coins.size(held));
+        double targetWorth = target.worth(metal, targetSize);
+        double paidMetal = Coins.intrinsic(held, source);
+        double payoutMetal = target.metalWorth(metal, targetSize);
+        double net = 1.0 - MetalworksConfig.CHANGER_FEE;
+        if (sourceWorth <= 0 || targetWorth <= 0 || paidMetal <= 0 || payoutMetal <= 0 || net <= 0) return;
+        int bestN = 0, bestM = 0;
+        double bestEfficiency = 0;
+        for (int n = 1; n <= 64; n++) {
+            int byWorth = (int) Math.floor(n * sourceWorth * net / targetWorth + 1e-9);
+            int byMetal = (int) Math.floor(n * paidMetal / payoutMetal + 1e-9);
+            int m = Math.min(byWorth, byMetal);
+            if (m < 1 || m > 64) continue;
+            double efficiency = m * targetWorth / (n * sourceWorth);
+            if (efficiency > bestEfficiency + 1e-9) {
+                bestN = n;
+                bestM = m;
+                bestEfficiency = efficiency;
+            }
+        }
+        if (bestN == 0) return;
+        addChanger(offers, copyOf(held, bestN),
+                Coins.create(Alloys.pure(Metal.values()[metal]), target.id, targetSize, bestM));
     }
 
     private static boolean isMetalIngot(ItemStack stack) {
