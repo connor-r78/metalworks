@@ -181,7 +181,7 @@ public final class CoinOffer extends MerchantOffer {
         List<PayPlan.Group> out = new ArrayList<>();
         for (int i = 0; i < kinds.size(); i++) {
             ItemStack k = kinds.get(i);
-            out.add(new PayPlan.Group(Coins.worth(k, currency), Math.min(PayPlan.SLOT, counts.get(i)), Coins.intrinsic(k)));
+            out.add(new PayPlan.Group(Coins.worth(k, currency), Math.min(PayPlan.SLOT, counts.get(i)), Coins.intrinsic(k, currency)));
         }
         return out;
     }

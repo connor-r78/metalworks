@@ -114,21 +114,26 @@ public final class Coins {
 
     /** The metal actually inside ONE coin, valued at Standard prices (an ingot is 4 full Standard coins). */
     public static double intrinsic(ItemStack stack) {
+        return intrinsic(stack, null);
+    }
+
+    /** As above, using the currency's own coins-per-ingot where it overrides the size default. */
+    public static double intrinsic(ItemStack stack, @Nullable Currency currency) {
         CoinSize size = size(stack);
         int[] c = Alloys.composition(stack);
         if (c == null) {
             int m = primary(stack);
-            return m < 0 ? 0 : Currency.ideal(m, size);
+            return m < 0 ? 0 : (currency == null ? Currency.ideal(m, size) : currency.metalWorth(m, size));
         }
         double ingotValue = 0;
         for (int i = 0; i < c.length; i++) ingotValue += c[i] / 1000.0 * 4.0 * Metal.values()[i].value;
-        return ingotValue / size.perIngot;
+        return ingotValue / (currency == null ? size.perIngot : currency.perIngotFor(c, size));
     }
 
     /** Gresham ordering key: metal content per honoured cent. Lower = worse money = spent first. */
     public static double metalPerWorth(ItemStack stack, Currency currency) {
         double w = worth(stack, currency);
-        return w <= 0 ? Double.MAX_VALUE : intrinsic(stack) / w;
+        return w <= 0 ? Double.MAX_VALUE : intrinsic(stack, currency) / w;
     }
 
     public static String format(double v) {
@@ -183,7 +188,7 @@ public final class Coins {
             tooltip.add(Component.literal("Value: " + format(faceValue(stack, cur))).withStyle(ChatFormatting.GOLD));
             if (flag.isAdvanced()) {
                 tooltip.add(Component.literal("Worth " + format(worth(stack, cur) / MetalworksConfig.EMERALD_UNITS)
-                        + " emeralds, holds " + format(intrinsic(stack) / MetalworksConfig.EMERALD_UNITS) + " in metal")
+                        + " emeralds, holds " + format(intrinsic(stack, cur) / MetalworksConfig.EMERALD_UNITS) + " in metal")
                         .withStyle(ChatFormatting.DARK_GRAY));
             }
         }

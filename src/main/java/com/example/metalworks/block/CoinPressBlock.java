@@ -65,7 +65,7 @@ public class CoinPressBlock extends Block {
         }
 
         CoinSize size = CoinDieItem.size(die);
-        ItemStack coins = Coins.create(composition, currencyId, size, size.perIngot);
+        ItemStack coins = Coins.create(composition, currencyId, size, currency.perIngotFor(composition, size));
 
         if (!player.getAbilities().instabuild) held.shrink(1);
         die.hurtAndBreak(size.dieWear, player, p -> p.broadcastBreakEvent(InteractionHand.OFF_HAND));
@@ -79,7 +79,8 @@ public class CoinPressBlock extends Block {
         int[] composition = Alloys.composition(coins);
         if (composition == null) return InteractionResult.PASS;           // a price template, not a real coin
 
-        int perIngot = Coins.size(coins).perIngot;
+        Currency cur = level.isClientSide ? Coins.resolveClient(coins) : Coins.resolve(coins, player.getServer());
+        int perIngot = cur == null ? Coins.size(coins).perIngot : cur.perIngotFor(composition, Coins.size(coins));
         int ingots = coins.getCount() / perIngot;
         if (ingots < 1) {
             if (!level.isClientSide) {

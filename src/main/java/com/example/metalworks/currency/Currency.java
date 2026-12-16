@@ -38,6 +38,8 @@ public final class Currency {
     public final double[][] values = new double[M][S];
     /** names[metal][size]: optional denomination name ("farthing"); null = generic. */
     public final String[][] names = new String[M][S];
+    /** perIngot[metal][size]: coins struck from one ingot. Defaults to CoinSize.perIngot; a currency may override a denomination. */
+    public final int[][] perIngot = new int[M][S];
     public int taxPercent;
     /** Floating-rate factor, moved a little each day. */
     public double drift = 1.0;
@@ -51,6 +53,7 @@ public final class Currency {
         for (int m = 0; m < M; m++) {
             for (int s = 0; s < S; s++) {
                 values[m][s] = Metal.values()[m].value * CoinSize.values()[s].fraction();
+                perIngot[m][s] = CoinSize.values()[s].perIngot;
             }
         }
     }
@@ -96,6 +99,8 @@ public final class Currency {
         set(c, Metal.MANGANESE, 3, 6, 12, 24);
         set(c, Metal.SILVER, 3, 6, 12, 30);
         set(c, Metal.GOLD, 126, 252, 504, 1260);
+        // A two guinea (504) is 2/5 of a five guinea (1260), so it holds 2/5 of the metal: 0.1 ingot, i.e. 10 per ingot.
+        c.perIngot[Metal.GOLD.ordinal()][CoinSize.HALF.ordinal()] = 10;
         name(c, Metal.COPPER, CoinSize.DIME, "Half Farthing");
         name(c, Metal.COPPER, CoinSize.QUARTER, "Farthing");
         name(c, Metal.COPPER, CoinSize.HALF, "Halfpenny");
@@ -134,6 +139,22 @@ public final class Currency {
         return names[metal][size.ordinal()];
     }
 
+    /** Coins struck from one ingot of this metal in this currency. */
+    public int perIngot(int metal, CoinSize size) {
+        return perIngot[metal][size.ordinal()];
+    }
+
+    /** Same, for a coin of this composition (debased coins with no primary metal use the size default). */
+    public int perIngotFor(int[] composition, CoinSize size) {
+        int m = Coins.primaryOf(composition);
+        return m < 0 ? size.perIngot : perIngot(m, size);
+    }
+
+    /** Standard cents of metal in one pure coin of this denomination in THIS currency (an ingot = 4 full Standard coins). */
+    public double metalWorth(int metal, CoinSize size) {
+        return Metal.values()[metal].value * 4.0 / perIngot(metal, size);
+    }
+
     /** Ideal worth (US cents) of a pure coin of this metal and size. */
     public static double ideal(int metal, CoinSize size) {
         return STANDARD.values[metal][size.ordinal()];
@@ -146,7 +167,7 @@ public final class Currency {
             for (int s = 0; s < S; s++) {
                 double f = values[m][s];
                 if (f > 0) {
-                    ideal += STANDARD.values[m][s];
+                    ideal += metalWorth(m, CoinSize.values()[s]);
                     face += f;
                 }
             }
@@ -162,7 +183,7 @@ public final class Currency {
     public double worth(int metal, CoinSize size) {
         double f = values[metal][size.ordinal()];
         if (f <= 0) return 0;
-        return Math.min(f * rate(), ideal(metal, size) * MetalworksConfig.MAX_PREMIUM);
+        return Math.min(f * rate(), metalWorth(metal, size) * MetalworksConfig.MAX_PREMIUM);
     }
 
     // ---- persistence ----

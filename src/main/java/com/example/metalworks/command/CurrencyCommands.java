@@ -161,7 +161,7 @@ public final class CurrencyCommands {
         double worth = c.worth(metal.ordinal(), size);
         ok(src, c.name + ": a " + metal.displayName + " " + size.displayName + " is now worth " + Coins.format(amount)
                 + ". Villagers will honour it at " + Coins.format(worth) + " Standard cents (a pure coin is worth at most "
-                + Coins.format(Currency.ideal(metal.ordinal(), size)) + ").");
+                + Coins.format(c.metalWorth(metal.ordinal(), size)) + ").");
         return 1;
     }
 
